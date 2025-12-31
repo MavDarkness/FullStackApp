@@ -1,0 +1,75 @@
+@page "/fetchproducts"
+@using System.Text.Json
+@inject HttpClient Http
+
+<h3>Product List</h3>
+
+<ul>
+    @if (products != null)
+    {
+        foreach (var product in products)
+        {
+            <li>
+                @product.Name - $@product.Price Dept: @product.Category.Name
+            </li>
+        }
+    }
+    else
+    {
+        <li>Loading...</li>
+    }
+</ul>
+
+@code
+{
+    private Product[]? products;
+    private static Product[] cachedProducts;
+    private static DateTime cacheExpiry;
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (cachedProducts != null && DateTime.UtcNow < cacheExpiry)
+        {
+            products = cachedProducts;
+            Console.WriteLine("grabbing cache");
+            return;
+        }
+
+        try
+        {
+
+
+            //copilot assisted here, i added the jsonSerializerOptions myself.
+            var response = await Http.GetAsync("http://localhost:5064/api/productlist");
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadAsStringAsync();
+            products = JsonSerializer.Deserialize<Product[]>(json, new JsonSerializerOptions(){PropertyNameCaseInsensitive = true});
+            Console.WriteLine(products);
+
+            cachedProducts = products;
+            cacheExpiry = DateTime.UtcNow.Add(CacheDuration);
+            Console.WriteLine("values cached");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    public class Product
+    {
+        public required int Id { get; set; }
+        public required string Name { get; set; }
+        public required double Price { get; set; }
+        public required int Stock { get; set; }
+        public required Category Category { get; set; }
+    }
+    //Copilot helped with nested json here
+    public class Category
+    {
+        public required int Id { get; set; }
+        public required string Name { get; set; }
+    }
+}
